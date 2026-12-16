@@ -24,34 +24,147 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      - name: Cache Gradle packages
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-          key: gradle-${{ runner.os }}-${{ hashFiles('.github/workflows/build-apk.yml') }}
-
-      - name: Wrap index.html with Capacitor and FilePicker
+      - name: Build Android project with native MP3 auto-scanner
         run: |
           mkdir -p www
           cp index.html www/index.html
           npm init -y
-          npm install @capacitor/core @capacitor/cli @capacitor/android @capawesome/capacitor-file-picker
+          npm install @capacitor/core @capacitor/cli @capacitor/android
           npx cap init "XACAHEP31music" "com.xacahep31.music" --web-dir www
           npx cap add android
-          node -e "
-            const fs = require('fs');
-            const p = 'android/app/src/main/AndroidManifest.xml';
-            let xml = fs.readFileSync(p, 'utf8');
+
+          node -e '
+            const fs = require("fs");
+            const mp = "android/app/src/main/AndroidManifest.xml";
+            let xml = fs.readFileSync(mp, "utf8");
             const perms = [
-              '<uses-permission android:name=\"android.permission.READ_MEDIA_AUDIO\" />',
-              '<uses-permission android:name=\"android.permission.READ_EXTERNAL_STORAGE\" android:maxSdkVersion=\"32\" />',
-              '<uses-permission android:name=\"android.permission.WAKE_LOCK\" />'
-            ].join('\n    ');
-            xml = xml.replace('<application', perms + '\n    <application');
-            fs.writeFileSync(p, xml);
-          "
+              "<uses-permission android:name=\"android.permission.READ_MEDIA_AUDIO\" />",
+              "<uses-permission android:name=\"android.permission.READ_EXTERNAL_STORAGE\" android:maxSdkVersion=\"32\" />",
+              "<uses-permission android:name=\"android.permission.WAKE_LOCK\" />"
+            ].join("\n    ");
+            xml = xml.replace("<application", perms + "\n    <application");
+            xml = xml.replace("<application", "<application android:requestLegacyExternalStorage=\"true\"");
+            fs.writeFileSync(mp, xml);
+          '
+
+          cat << 'EOF' > android/app/src/main/java/com/xacahep31/music/MainActivity.java
+          package com.xacahep31.music;
+
+          import android.Manifest;
+          import android.content.ContentResolver;
+          import android.content.pm.PackageManager;
+          import android.database.Cursor;
+          import android.net.Uri;
+          import android.os.Build;
+          import android.os.Bundle;
+          import android.provider.MediaStore;
+          import android.webkit.JavascriptInterface;
+          import android.webkit.WebResourceRequest;
+          import android.webkit.WebResourceResponse;
+          import androidx.core.app.ActivityCompat;
+          import androidx.core.content.ContextCompat;
+          import androidx.webkit.WebViewAssetLoader;
+          import com.getcapacitor.BridgeActivity;
+          import java.io.File;
+          import java.io.FileInputStream;
+          import org.json.JSONArray;
+          import org.json.JSONObject;
+
+          public class MainActivity extends BridgeActivity {
+            private static final int REQ_AUDIO = 3101;
+
+            private String neededPermission() {
+              return Build.VERSION.SDK_INT >= 33
+                ? Manifest.permission.READ_MEDIA_AUDIO
+                : Manifest.permission.READ_EXTERNAL_STORAGE;
+            }
+
+            private boolean hasAudioPerm() {
+              return ContextCompat.checkSelfPermission(this, neededPermission())
+                == PackageManager.PERMISSION_GRANTED;
+            }
+
+            @Override
+            public void onCreate(Bundle savedInstanceState) {
+              super.onCreate(savedInstanceState);
+              if (this.bridge != null && this.bridge.getWebView() != null) {
+                this.bridge.getWebView().addJavascriptInterface(new MusicBridge(), "MusicBridge");
+              }
+              if (!hasAudioPerm()) {
+                ActivityCompat.requestPermissions(this, new String[]{ neededPermission() }, REQ_AUDIO);
+              }
+            }
+
+            @Override
+            public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
+              super.onRequestPermissionsResult(code, perms, results);
+              if (code == REQ_AUDIO && this.bridge != null && this.bridge.getWebView() != null) {
+                this.bridge.getWebView().post(() ->
+                  this.bridge.getWebView().evaluateJavascript("window.onNativeAudioReady && window.onNativeAudioReady();", null)
+                );
+              }
+            }
+
+            public class MusicBridge {
+              @JavascriptInterface
+              public boolean hasPermission() {
+                return hasAudioPerm();
+              }
+
+              @JavascriptInterface
+              public void requestPermission() {
+                runOnUiThread(() ->
+                  ActivityCompat.requestPermissions(MainActivity.this, new String[]{ neededPermission() }, REQ_AUDIO)
+                );
+              }
+
+              @JavascriptInterface
+              public String scanMp3() {
+                JSONArray arr = new JSONArray();
+                if (!hasAudioPerm()) return arr.toString();
+                ContentResolver cr = getContentResolver();
+                Uri uri = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI;
+                String[] cols = {
+                  MediaStore.Audio.Media._ID,
+                  MediaStore.Audio.Media.DISPLAY_NAME,
+                  MediaStore.Audio.Media.TITLE,
+                  MediaStore.Audio.Media.DATA
+                };
+                try (Cursor c = cr.query(uri, cols, MediaStore.Audio.Media.IS_MUSIC + "!=0", null, null)) {
+                  if (c != null) {
+                    while (c.moveToNext()) {
+                      long id = c.getLong(0);
+                      String disp = c.getString(1);
+                      String title = c.getString(2);
+                      String data = c.getString(3);
+                      boolean isMp3 = (disp != null && disp.toLowerCase().endsWith(".mp3"))
+                        || (data != null && data.toLowerCase().endsWith(".mp3"));
+                      if (!isMp3) continue;
+                      JSONObject obj = new JSONObject();
+                      obj.put("id", "ms_" + id);
+                      obj.put("title", (title != null && !title.trim().isEmpty()) ? title.trim() : disp);
+                      obj.put("path", data != null ? data : "");
+                      arr.put(obj);
+                    }
+                  }
+                } catch (Exception ignored) {}
+                return arr.toString();
+              }
+
+              @JavascriptInterface
+              public boolean deleteFile(String path) {
+                try {
+                  if (path == null || path.isEmpty()) return false;
+                  File f = new File(path);
+                  return f.exists() && f.delete();
+                } catch (Exception e) {
+                  return false;
+                }
+              }
+            }
+          }
+          EOF
+
           npx cap sync android
 
       - name: Build debug APK
