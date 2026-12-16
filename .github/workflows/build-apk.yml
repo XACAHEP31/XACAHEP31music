@@ -32,34 +32,26 @@ jobs:
             ~/.gradle/wrapper
           key: gradle-${{ runner.os }}-${{ hashFiles('.github/workflows/build-apk.yml') }}
 
-      - name: Configure Maven Central mirror for Gradle
-        run: |
-          mkdir -p ~/.gradle/init.d
-          cat << 'EOF' > ~/.gradle/init.d/maven-mirror.gradle
-          allprojects {
-            buildscript {
-              repositories {
-                maven { url "https://googleapis.com" }
-                google()
-                mavenCentral()
-              }
-            }
-            repositories {
-              maven { url "https://googleapis.com" }
-              google()
-              mavenCentral()
-            }
-          }
-          EOF
-
-      - name: Wrap index.html with Capacitor
+      - name: Wrap index.html with Capacitor and FilePicker
         run: |
           mkdir -p www
           cp index.html www/index.html
           npm init -y
-          npm install @capacitor/core @capacitor/cli @capacitor/android
+          npm install @capacitor/core @capacitor/cli @capacitor/android @capawesome/capacitor-file-picker
           npx cap init "XACAHEP31music" "com.xacahep31.music" --web-dir www
           npx cap add android
+          node -e "
+            const fs = require('fs');
+            const p = 'android/app/src/main/AndroidManifest.xml';
+            let xml = fs.readFileSync(p, 'utf8');
+            const perms = [
+              '<uses-permission android:name=\"android.permission.READ_MEDIA_AUDIO\" />',
+              '<uses-permission android:name=\"android.permission.READ_EXTERNAL_STORAGE\" android:maxSdkVersion=\"32\" />',
+              '<uses-permission android:name=\"android.permission.WAKE_LOCK\" />'
+            ].join('\n    ');
+            xml = xml.replace('<application', perms + '\n    <application');
+            fs.writeFileSync(p, xml);
+          "
           npx cap sync android
 
       - name: Build debug APK
