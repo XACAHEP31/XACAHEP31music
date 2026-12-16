@@ -2,7 +2,8 @@ name: Build XACAHEP31music APK
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
   workflow_dispatch:
 
 jobs:
@@ -47,4 +48,3 @@ jobs:
         with:
           name: XACAHEP31music-apk
           path: XACAHEP31music.apk
-х
