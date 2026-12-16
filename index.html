@@ -1,0 +1,325 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta name="theme-color" content="#0e0f13" />
+  <title>XACAHEP31music</title>
+  <style>
+    :root {
+      --bg: #0e0f13;
+      --surface: #171922;
+      --surface2: #222534;
+      --text: #f1f2f6;
+      --muted: #9aa0b4;
+      --accent: #7c5cff;
+      --pink: #ff4f8b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding-bottom: 72px;
+    }
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      background: #12141c;
+      border-bottom: 1px solid #242736;
+      padding: 10px 12px;
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    header h1 {
+      font-size: 17px;
+      margin: 0 auto 0 0;
+      letter-spacing: 0.3px;
+    }
+    button, .btn {
+      background: var(--surface2);
+      color: var(--text);
+      border: 1px solid #2f3347;
+      border-radius: 10px;
+      padding: 7px 10px;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    button.primary { background: var(--accent); border-color: var(--accent); }
+    button:hover { filter: brightness(1.1); }
+    main { max-width: 780px; margin: 0 auto; padding: 12px; }
+    .toolbar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+    .item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: var(--surface);
+      border: 1px solid #222536;
+      border-radius: 12px;
+      padding: 8px;
+      margin-bottom: 8px;
+    }
+    .cover {
+      width: 46px;
+      height: 46px;
+      border-radius: 9px;
+      object-fit: cover;
+      background: var(--surface2);
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      font-size: 20px;
+    }
+    .title {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      cursor: pointer;
+      font-size: 14px;
+    }
+    .item.playing { border-color: var(--accent); }
+    .actions { display: flex; gap: 4px; flex-wrap: wrap; }
+    .fav.on { color: var(--pink); }
+    nav {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: #12141c;
+      border-top: 1px solid #242736;
+      display: flex;
+      justify-content: space-around;
+      padding: 8px;
+      z-index: 10;
+    }
+    nav button.active { background: var(--accent); border-color: var(--accent); }
+    #sideMini {
+      position: fixed;
+      right: 10px;
+      top: 110px;
+      width: 196px;
+      background: #1c1f2e;
+      border: 1px solid #323750;
+      border-radius: 14px;
+      padding: 10px;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+      z-index: 20;
+    }
+    #sideMini.hidden { display: none; }
+    .miniTop { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+    #miniTitle {
+      flex: 1;
+      font-size: 12px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      color: var(--muted);
+    }
+    .miniBtns { display: flex; justify-content: space-between; gap: 4px; }
+    .miniBtns button { flex: 1; padding: 6px 0; }
+    .empty { color: var(--muted); text-align: center; padding: 30px 10px; font-size: 14px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>XACAHEP31music</h1>
+    <button id="modeBtn" title="Режим воспроизведения">По списку</button>
+    <button id="sortBtn" title="Сортировка по имени">А→Я</button>
+    <button id="miniToggleBtn" title="Показать мини-окно">Мини-окно</button>
+    <label class="btn primary">+ MP3<input id="mp3Input" type="file" accept=".mp3,audio/mpeg" multiple hidden /></label>
+  </header>
+
+  <main>
+    <div class="toolbar" id="toolbar"></div>
+    <div id="list"></div>
+  </main>
+
+  <aside id="sideMini">
+    <div class="miniTop">
+      <div id="miniTitle">Ничего не играет</div>
+      <button id="miniCloseBtn" title="Закрыть">×</button>
+    </div>
+    <div class="miniBtns">
+      <button id="prevBtn">⏮</button>
+      <button id="playPauseBtn">▶</button>
+      <button id="nextBtn">⏭</button>
+    </div>
+  </aside>
+
+  <nav>
+    <button data-tab="all" class="active">Все</button>
+    <button data-tab="fav">Любимое</button>
+    <button data-tab="groups">Группы</button>
+  </nav>
+
+  <input id="imgInput" type="file" accept="image/*" hidden />
+  <audio id="audio"></audio>
+
+  <script>
+    const DB_NAME = 'xacahep31music_db';
+    const audio = document.getElementById('audio');
+    const listEl = document.getElementById('list');
+    const toolbarEl = document.getElementById('toolbar');
+    const sideMini = document.getElementById('sideMini');
+    const miniTitle = document.getElementById('miniTitle');
+    const playPauseBtn = document.getElementById('playPauseBtn');
+    const modeBtn = document.getElementById('modeBtn');
+    const sortBtn = document.getElementById('sortBtn');
+    const imgInput = document.getElementById('imgInput');
+
+    let db;
+    let tracks = [];
+    let groups = [];
+    let tab = 'all';
+    let activeGroupId = null;
+    let shuffle = false;
+    let sortAsc = true;
+    let queue = [];
+    let currentIndex = -1;
+    let currentUrl = null;
+    let pendingCoverTarget = null;
+
+    function openDB() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open(DB_NAME, 1);
+        req.onupgradeneeded = () => {
+          const d = req.result;
+          if (!d.objectStoreNames.contains('tracks')) d.createObjectStore('tracks', { keyPath: 'id' });
+          if (!d.objectStoreNames.contains('groups')) d.createObjectStore('groups', { keyPath: 'id' });
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    function getAll(store) {
+      return new Promise((resolve) => {
+        const req = db.transaction(store, 'readonly').objectStore(store).getAll();
+        req.onsuccess = () => resolve(req.result || []);
+      });
+    }
+
+    function putItem(store, item) {
+      return new Promise((resolve) => {
+        const tx = db.transaction(store, 'readwrite');
+        tx.objectStore(store).put(item);
+        tx.oncomplete = () => resolve();
+      });
+    }
+
+    function deleteItem(store, id) {
+      return new Promise((resolve) => {
+        const tx = db.transaction(store, 'readwrite');
+        tx.objectStore(store).delete(id);
+        tx.oncomplete = () => resolve();
+      });
+    }
+
+    function uid() {
+      return crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random());
+    }
+
+    function byName(a, b, field) {
+      const res = a[field].localeCompare(b[field], 'ru', { sensitivity: 'base' });
+      return sortAsc ? res : -res;
+    }
+
+    function visibleTracks() {
+      let res = tracks.slice();
+      if (tab === 'fav') res = res.filter(t => t.fav);
+      if (tab === 'groups') res = res.filter(t => (t.groupId || null) === activeGroupId);
+      return res.sort((a, b) => byName(a, b, 'title'));
+    }
+
+    function childGroups(parentId) {
+      return groups
+        .filter(g => (g.parentId || null) === parentId)
+        .sort((a, b) => byName(a, b, 'name'));
+    }
+
+    function updateMediaSession(track) {
+      if (!('mediaSession' in navigator) || !track) return;
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: track.title,
+        artist: 'XACAHEP31music',
+        artwork: track.cover ? [{ src: track.cover, sizes: '512x512', type: 'image/png' }] : []
+      });
+      navigator.mediaSession.setActionHandler('play', () => audio.play());
+      navigator.mediaSession.setActionHandler('pause', () => audio.pause());
+      navigator.mediaSession.setActionHandler('previoustrack', prevTrack);
+      navigator.mediaSession.setActionHandler('nexttrack', nextTrack);
+    }
+
+    async function playFromList(list, idx) {
+      if (!list.length) return;
+      queue = list.slice();
+      currentIndex = Math.max(0, Math.min(idx, queue.length - 1));
+      const t = queue[currentIndex];
+      if (currentUrl) URL.revokeObjectURL(currentUrl);
+      currentUrl = URL.createObjectURL(t.blob);
+      audio.src = currentUrl;
+      await audio.play();
+      miniTitle.textContent = t.title;
+      playPauseBtn.textContent = '⏸';
+      updateMediaSession(t);
+      render();
+    }
+
+    function nextTrack() {
+      if (!queue.length) return;
+      if (shuffle && queue.length > 1) {
+        let n;
+        do { n = Math.floor(Math.random() * queue.length); } while (n === currentIndex);
+        playFromList(queue, n);
+      } else {
+        playFromList(queue, (currentIndex + 1) % queue.length);
+      }
+    }
+
+    function prevTrack() {
+      if (!queue.length) return;
+      playFromList(queue, (currentIndex - 1 + queue.length) % queue.length);
+    }
+
+    function makeCoverEl(coverDataUrl, fallback) {
+      if (coverDataUrl) {
+        const img = document.createElement('img');
+        img.className = 'cover';
+        img.src = coverDataUrl;
+        return img;
+      }
+      const div = document.createElement('div');
+      div.className = 'cover';
+      div.textContent = fallback;
+      return div;
+    }
+
+    function groupLabel(g) {
+      const parts = [g.name];
+      let cur = g;
+      while (cur && cur.parentId) {
+        cur = groups.find(x => x.id === cur.parentId);
+        if (cur) parts.unshift(cur.name);
+      }
+      return parts.join(' / ');
+    }
+
+    function render() {
+      const vt = visibleTracks();
+      const sg = tab === 'groups' ? childGroups(activeGroupId) : [];
+
+      toolbarEl.innerHTML = '';
+      const playAll = document.createElement('button');
+      playAll.className = 'primary';
+      playAll.textContent = shuffle ? '▶ Случайно' : '▶ По списку';
+      playAll.onclick = () => {
+        if (!vt.length) return;
+        const start = shuffle ? Math.floor(Math.random() * vt.length) : 0;
+        playFromList(vt, start);
+      };
