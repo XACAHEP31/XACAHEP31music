@@ -30,7 +30,7 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: gradle-mirror-${{ runner.os }}
+          key: gradle-mirror-v2-${{ runner.os }}
 
       - name: Build Android project with native MP3 auto-scanner
         run: |
@@ -43,7 +43,7 @@ jobs:
 
           mkdir -p ~/.gradle/init.d
           cat << 'EOF' > ~/.gradle/init.d/mirror.gradle
-                             def mirrorUrl = "https://" + "maven-central.storage-download." + "https://googleapis.com"
+          def mirrorUrl = "https://" + ["maven-central", "storage-download", "googleapis", "com"].join(".") + "/maven2/"
           gradle.beforeSettings { settings ->
             settings.pluginManagement.repositories {
               all { repo ->
@@ -76,15 +76,12 @@ jobs:
 
           node -e '
             const fs = require("fs");
-                                const u = "https://" + "maven-central.storage-download." + "https://googleapis.com";
-            const mirror = "maven { url \"" + u + "\" }";
-
-            const mirror = "maven { url \"" + u + "\" }";
-
+            const mirrorUrl = "https://" + ["maven-central", "storage-download", "googleapis", "com"].join(".") + "/maven2/";
+            const mirrorRepo = "maven { url \"" + mirrorUrl + "\" }";
             for (const f of ["android/settings.gradle", "android/build.gradle", "android/app/build.gradle"]) {
               if (!fs.existsSync(f)) continue;
               let s = fs.readFileSync(f, "utf8");
-              s = s.replace(/mavenCentral\(\)/g, mirror);
+              s = s.replace(/mavenCentral\(\)/g, mirrorRepo);
               fs.writeFileSync(f, s);
             }
             const mp = "android/app/src/main/AndroidManifest.xml";
