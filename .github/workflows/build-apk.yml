@@ -24,6 +24,14 @@ jobs:
           distribution: temurin
           java-version: 21
 
+      - name: Cache Gradle packages
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-mirror-${{ runner.os }}
+
       - name: Build Android project with native MP3 auto-scanner
         run: |
           mkdir -p www
@@ -33,8 +41,48 @@ jobs:
           npx cap init "XACAHEP31music" "com.xacahep31.music" --web-dir www
           npx cap add android
 
+          mkdir -p ~/.gradle/init.d
+          cat << 'EOF' > ~/.gradle/init.d/mirror.gradle
+          def mirrorUrl = "https://googleapis.com"
+          gradle.beforeSettings { settings ->
+            settings.pluginManagement.repositories {
+              all { repo ->
+                if (repo instanceof MavenArtifactRepository && repo.url.toString().contains("repo.maven.apache.org")) {
+                  repo.setUrl(mirrorUrl)
+                }
+              }
+            }
+            settings.dependencyResolutionManagement.repositories {
+              all { repo ->
+                if (repo instanceof MavenArtifactRepository && repo.url.toString().contains("repo.maven.apache.org")) {
+                  repo.setUrl(mirrorUrl)
+                }
+              }
+            }
+          }
+          allprojects {
+            buildscript.repositories.all { repo ->
+              if (repo instanceof MavenArtifactRepository && repo.url.toString().contains("repo.maven.apache.org")) {
+                repo.setUrl(mirrorUrl)
+              }
+            }
+            repositories.all { repo ->
+              if (repo instanceof MavenArtifactRepository && repo.url.toString().contains("repo.maven.apache.org")) {
+                repo.setUrl(mirrorUrl)
+              }
+            }
+          }
+          EOF
+
           node -e '
             const fs = require("fs");
+            const mirror = "maven { url \"https://googleapis.com\" }";
+            for (const f of ["android/settings.gradle", "android/build.gradle", "android/app/build.gradle"]) {
+              if (!fs.existsSync(f)) continue;
+              let s = fs.readFileSync(f, "utf8");
+              s = s.replace(/mavenCentral\(\)/g, mirror);
+              fs.writeFileSync(f, s);
+            }
             const mp = "android/app/src/main/AndroidManifest.xml";
             let xml = fs.readFileSync(mp, "utf8");
             const perms = [
@@ -42,8 +90,7 @@ jobs:
               "<uses-permission android:name=\"android.permission.READ_EXTERNAL_STORAGE\" android:maxSdkVersion=\"32\" />",
               "<uses-permission android:name=\"android.permission.WAKE_LOCK\" />"
             ].join("\n    ");
-            xml = xml.replace("<application", perms + "\n    <application");
-            xml = xml.replace("<application", "<application android:requestLegacyExternalStorage=\"true\"");
+            xml = xml.replace("<application", perms + "\n    <application android:requestLegacyExternalStorage=\"true\"");
             fs.writeFileSync(mp, xml);
           '
 
@@ -59,14 +106,10 @@ jobs:
           import android.os.Bundle;
           import android.provider.MediaStore;
           import android.webkit.JavascriptInterface;
-          import android.webkit.WebResourceRequest;
-          import android.webkit.WebResourceResponse;
           import androidx.core.app.ActivityCompat;
           import androidx.core.content.ContextCompat;
-          import androidx.webkit.WebViewAssetLoader;
           import com.getcapacitor.BridgeActivity;
           import java.io.File;
-          import java.io.FileInputStream;
           import org.json.JSONArray;
           import org.json.JSONObject;
 
@@ -171,7 +214,7 @@ jobs:
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug --max-workers=2 --no-daemon
+          ./gradlew assembleDebug --max-workers=2 --no-daemon || ./gradlew assembleDebug --max-workers=1 --no-daemon
 
       - name: Rename APK
         run: cp android/app/build/outputs/apk/debug/app-debug.apk XACAHEP31music.apk
