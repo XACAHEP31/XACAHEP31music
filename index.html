@@ -40,6 +40,24 @@
       margin: 0 auto 0 0;
       letter-spacing: 0.3px;
     }
+    .searchRow {
+      width: 100%;
+      display: flex;
+      gap: 6px;
+      margin-top: 4px;
+    }
+    #searchInput {
+      flex: 1;
+      min-width: 140px;
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid #2f3347;
+      border-radius: 10px;
+      padding: 7px 10px;
+      font-size: 13px;
+      outline: none;
+    }
+    #searchInput:focus { border-color: var(--accent); }
     button, .btn {
       background: var(--surface2);
       color: var(--text);
@@ -102,8 +120,8 @@
     #sideMini {
       position: fixed;
       right: 10px;
-      top: 110px;
-      width: 196px;
+      top: 136px;
+      width: 224px;
       background: #1c1f2e;
       border: 1px solid #323750;
       border-radius: 14px;
@@ -112,18 +130,88 @@
       z-index: 20;
     }
     #sideMini.hidden { display: none; }
-    .miniTop { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+    .miniTop {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 8px;
+      cursor: grab;
+      touch-action: none;
+      user-select: none;
+    }
+    .miniTop:active { cursor: grabbing; }
     #miniTitle {
       flex: 1;
       font-size: 12px;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
+      color: var(--text);
+    }
+    #miniCloseBtn { padding: 3px 7px; font-size: 14px; line-height: 1; }
+    .seekWrap { margin-bottom: 8px; }
+    #seekBar {
+      width: 100%;
+      accent-color: var(--accent);
+      cursor: pointer;
+      height: 4px;
+      margin: 0;
+    }
+    .timeRow {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
       color: var(--muted);
+      margin-top: 3px;
+      font-variant-numeric: tabular-nums;
     }
     .miniBtns { display: flex; justify-content: space-between; gap: 4px; }
     .miniBtns button { flex: 1; padding: 6px 0; }
     .empty { color: var(--muted); text-align: center; padding: 30px 10px; font-size: 14px; }
+    .modalBackdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.65);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 50;
+    }
+    .modalBackdrop.hidden { display: none; }
+    .modalCard {
+      width: 100%;
+      max-width: 360px;
+      background: var(--surface);
+      border: 1px solid #323750;
+      border-radius: 16px;
+      padding: 16px;
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.65);
+    }
+    .modalCard h2 { font-size: 16px; margin: 0 0 12px; }
+    .modalText { font-size: 14px; color: var(--muted); margin: 0 0 14px; line-height: 1.4; }
+    .modalInput {
+      width: 100%;
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid #323750;
+      border-radius: 10px;
+      padding: 9px 10px;
+      font-size: 14px;
+      margin-bottom: 12px;
+      outline: none;
+    }
+    .modalInput:focus { border-color: var(--accent); }
+    .modalList {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 260px;
+      overflow-y: auto;
+      margin-bottom: 12px;
+    }
+    .modalList button { text-align: left; padding: 9px 10px; }
+    .modalFooter { display: flex; justify-content: flex-end; gap: 8px; }
   </style>
 </head>
 <body>
@@ -132,7 +220,13 @@
     <button id="modeBtn" title="Режим воспроизведения">По списку</button>
     <button id="sortBtn" title="Сортировка по имени">А→Я</button>
     <button id="miniToggleBtn" title="Показать мини-окно">Мини-окно</button>
+    <button id="exportBtn" title="Сохранить резервную копию">Экспорт</button>
+    <label class="btn" title="Восстановить из резервной копии">Импорт<input id="importInput" type="file" accept=".json,application/json" hidden /></label>
     <label class="btn primary">+ MP3<input id="mp3Input" type="file" accept=".mp3,audio/mpeg" multiple hidden /></label>
+    <div class="searchRow">
+      <input id="searchInput" type="search" placeholder="Поиск по названию трека..." />
+      <button id="clearSearchBtn" title="Очистить поиск">×</button>
+    </div>
   </header>
 
   <main>
@@ -141,9 +235,16 @@
   </main>
 
   <aside id="sideMini">
-    <div class="miniTop">
+    <div class="miniTop" id="miniHandle" title="Потяните, чтобы переместить окно">
       <div id="miniTitle">Ничего не играет</div>
       <button id="miniCloseBtn" title="Закрыть">×</button>
+    </div>
+    <div class="seekWrap">
+      <input id="seekBar" type="range" min="0" max="0" step="0.1" value="0" />
+      <div class="timeRow">
+        <span id="curTime">0:00</span>
+        <span id="durTime">0:00</span>
+      </div>
     </div>
     <div class="miniBtns">
       <button id="prevBtn">⏮</button>
@@ -158,20 +259,42 @@
     <button data-tab="groups">Группы</button>
   </nav>
 
+  <div id="modal" class="modalBackdrop hidden">
+    <div class="modalCard">
+      <h2 id="modalTitle"></h2>
+      <div id="modalBody"></div>
+      <div id="modalFooter" class="modalFooter"></div>
+    </div>
+  </div>
+
   <input id="imgInput" type="file" accept="image/*" hidden />
   <audio id="audio"></audio>
 
   <script>
     const DB_NAME = 'xacahep31music_db';
+    const POS_KEY = 'xacahep31music_mini_pos';
+
     const audio = document.getElementById('audio');
     const listEl = document.getElementById('list');
     const toolbarEl = document.getElementById('toolbar');
     const sideMini = document.getElementById('sideMini');
+    const miniHandle = document.getElementById('miniHandle');
     const miniTitle = document.getElementById('miniTitle');
+    const seekBar = document.getElementById('seekBar');
+    const curTimeEl = document.getElementById('curTime');
+    const durTimeEl = document.getElementById('durTime');
     const playPauseBtn = document.getElementById('playPauseBtn');
     const modeBtn = document.getElementById('modeBtn');
     const sortBtn = document.getElementById('sortBtn');
+    const searchInput = document.getElementById('searchInput');
+    const clearSearchBtn = document.getElementById('clearSearchBtn');
+    const exportBtn = document.getElementById('exportBtn');
+    const importInput = document.getElementById('importInput');
     const imgInput = document.getElementById('imgInput');
+    const modal = document.getElementById('modal');
+    const modalTitle = document.getElementById('modalTitle');
+    const modalBody = document.getElementById('modalBody');
+    const modalFooter = document.getElementById('modalFooter');
 
     let db;
     let tracks = [];
@@ -180,10 +303,12 @@
     let activeGroupId = null;
     let shuffle = false;
     let sortAsc = true;
+    let searchQuery = '';
     let queue = [];
     let currentIndex = -1;
     let currentUrl = null;
     let pendingCoverTarget = null;
+    let isSeeking = false;
 
     function openDB() {
       return new Promise((resolve, reject) => {
@@ -200,126 +325,3 @@
 
     function getAll(store) {
       return new Promise((resolve) => {
-        const req = db.transaction(store, 'readonly').objectStore(store).getAll();
-        req.onsuccess = () => resolve(req.result || []);
-      });
-    }
-
-    function putItem(store, item) {
-      return new Promise((resolve) => {
-        const tx = db.transaction(store, 'readwrite');
-        tx.objectStore(store).put(item);
-        tx.oncomplete = () => resolve();
-      });
-    }
-
-    function deleteItem(store, id) {
-      return new Promise((resolve) => {
-        const tx = db.transaction(store, 'readwrite');
-        tx.objectStore(store).delete(id);
-        tx.oncomplete = () => resolve();
-      });
-    }
-
-    function uid() {
-      return crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random());
-    }
-
-    function byName(a, b, field) {
-      const res = a[field].localeCompare(b[field], 'ru', { sensitivity: 'base' });
-      return sortAsc ? res : -res;
-    }
-
-    function visibleTracks() {
-      let res = tracks.slice();
-      if (tab === 'fav') res = res.filter(t => t.fav);
-      if (tab === 'groups') res = res.filter(t => (t.groupId || null) === activeGroupId);
-      return res.sort((a, b) => byName(a, b, 'title'));
-    }
-
-    function childGroups(parentId) {
-      return groups
-        .filter(g => (g.parentId || null) === parentId)
-        .sort((a, b) => byName(a, b, 'name'));
-    }
-
-    function updateMediaSession(track) {
-      if (!('mediaSession' in navigator) || !track) return;
-      navigator.mediaSession.metadata = new MediaMetadata({
-        title: track.title,
-        artist: 'XACAHEP31music',
-        artwork: track.cover ? [{ src: track.cover, sizes: '512x512', type: 'image/png' }] : []
-      });
-      navigator.mediaSession.setActionHandler('play', () => audio.play());
-      navigator.mediaSession.setActionHandler('pause', () => audio.pause());
-      navigator.mediaSession.setActionHandler('previoustrack', prevTrack);
-      navigator.mediaSession.setActionHandler('nexttrack', nextTrack);
-    }
-
-    async function playFromList(list, idx) {
-      if (!list.length) return;
-      queue = list.slice();
-      currentIndex = Math.max(0, Math.min(idx, queue.length - 1));
-      const t = queue[currentIndex];
-      if (currentUrl) URL.revokeObjectURL(currentUrl);
-      currentUrl = URL.createObjectURL(t.blob);
-      audio.src = currentUrl;
-      await audio.play();
-      miniTitle.textContent = t.title;
-      playPauseBtn.textContent = '⏸';
-      updateMediaSession(t);
-      render();
-    }
-
-    function nextTrack() {
-      if (!queue.length) return;
-      if (shuffle && queue.length > 1) {
-        let n;
-        do { n = Math.floor(Math.random() * queue.length); } while (n === currentIndex);
-        playFromList(queue, n);
-      } else {
-        playFromList(queue, (currentIndex + 1) % queue.length);
-      }
-    }
-
-    function prevTrack() {
-      if (!queue.length) return;
-      playFromList(queue, (currentIndex - 1 + queue.length) % queue.length);
-    }
-
-    function makeCoverEl(coverDataUrl, fallback) {
-      if (coverDataUrl) {
-        const img = document.createElement('img');
-        img.className = 'cover';
-        img.src = coverDataUrl;
-        return img;
-      }
-      const div = document.createElement('div');
-      div.className = 'cover';
-      div.textContent = fallback;
-      return div;
-    }
-
-    function groupLabel(g) {
-      const parts = [g.name];
-      let cur = g;
-      while (cur && cur.parentId) {
-        cur = groups.find(x => x.id === cur.parentId);
-        if (cur) parts.unshift(cur.name);
-      }
-      return parts.join(' / ');
-    }
-
-    function render() {
-      const vt = visibleTracks();
-      const sg = tab === 'groups' ? childGroups(activeGroupId) : [];
-
-      toolbarEl.innerHTML = '';
-      const playAll = document.createElement('button');
-      playAll.className = 'primary';
-      playAll.textContent = shuffle ? '▶ Случайно' : '▶ По списку';
-      playAll.onclick = () => {
-        if (!vt.length) return;
-        const start = shuffle ? Math.floor(Math.random() * vt.length) : 0;
-        playFromList(vt, start);
-      };
