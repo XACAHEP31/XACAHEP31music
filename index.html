@@ -58,7 +58,7 @@
       outline: none;
     }
     #searchInput:focus { border-color: var(--accent); }
-    button, .btn {
+    button {
       background: var(--surface2);
       color: var(--text);
       border: 1px solid #2f3347;
@@ -217,15 +217,15 @@
 <body>
   <header>
     <h1>XACAHEP31music</h1>
-    <button id="modeBtn" title="Режим воспроизведения">По списку</button>
-    <button id="sortBtn" title="Сортировка по имени">А→Я</button>
-    <button id="miniToggleBtn" title="Показать мини-окно">Мини-окно</button>
-    <button id="exportBtn" title="Сохранить резервную копию">Экспорт</button>
-    <label class="btn" title="Восстановить из резервной копии">Импорт<input id="importInput" type="file" accept=".json,application/json" hidden /></label>
-    <label class="btn primary">+ MP3<input id="mp3Input" type="file" accept=".mp3,audio/mpeg" multiple hidden /></label>
+    <button id="modeBtn" type="button" title="Режим воспроизведения">По списку</button>
+    <button id="sortBtn" type="button" title="Сортировка по имени">А→Я</button>
+    <button id="miniToggleBtn" type="button" title="Показать мини-окно">Мини-окно</button>
+    <button id="exportBtn" type="button" title="Сохранить резервную копию">Экспорт</button>
+    <button id="importBtn" type="button" title="Восстановить из резервной копии">Импорт</button>
+    <button id="addMp3Btn" type="button" class="primary">+ MP3</button>
     <div class="searchRow">
       <input id="searchInput" type="search" placeholder="Поиск по названию трека..." />
-      <button id="clearSearchBtn" title="Очистить поиск">×</button>
+      <button id="clearSearchBtn" type="button" title="Очистить поиск">×</button>
     </div>
   </header>
 
@@ -237,7 +237,7 @@
   <aside id="sideMini">
     <div class="miniTop" id="miniHandle" title="Потяните, чтобы переместить окно">
       <div id="miniTitle">Ничего не играет</div>
-      <button id="miniCloseBtn" title="Закрыть">×</button>
+      <button id="miniCloseBtn" type="button" title="Закрыть">×</button>
     </div>
     <div class="seekWrap">
       <input id="seekBar" type="range" min="0" max="0" step="0.1" value="0" />
@@ -247,16 +247,16 @@
       </div>
     </div>
     <div class="miniBtns">
-      <button id="prevBtn">⏮</button>
-      <button id="playPauseBtn">▶</button>
-      <button id="nextBtn">⏭</button>
+      <button id="prevBtn" type="button">⏮</button>
+      <button id="playPauseBtn" type="button">▶</button>
+      <button id="nextBtn" type="button">⏭</button>
     </div>
   </aside>
 
   <nav>
-    <button data-tab="all" class="active">Все</button>
-    <button data-tab="fav">Любимое</button>
-    <button data-tab="groups">Группы</button>
+    <button type="button" data-tab="all" class="active">Все</button>
+    <button type="button" data-tab="fav">Любимое</button>
+    <button type="button" data-tab="groups">Группы</button>
   </nav>
 
   <div id="modal" class="modalBackdrop hidden">
@@ -267,6 +267,8 @@
     </div>
   </div>
 
+  <input id="mp3Input" type="file" accept="audio/*" multiple hidden />
+  <input id="importInput" type="file" accept="application/json,.json" hidden />
   <input id="imgInput" type="file" accept="image/*" hidden />
   <audio id="audio"></audio>
 
@@ -289,6 +291,9 @@
     const searchInput = document.getElementById('searchInput');
     const clearSearchBtn = document.getElementById('clearSearchBtn');
     const exportBtn = document.getElementById('exportBtn');
+    const importBtn = document.getElementById('importBtn');
+    const addMp3Btn = document.getElementById('addMp3Btn');
+    const mp3Input = document.getElementById('mp3Input');
     const importInput = document.getElementById('importInput');
     const imgInput = document.getElementById('imgInput');
     const modal = document.getElementById('modal');
@@ -297,14 +302,14 @@
     const modalFooter = document.getElementById('modalFooter');
 
     let db;
-    let tracks = [];
-    let groups = [];
+    let tracks = new Array();
+    let groups = new Array();
     let tab = 'all';
     let activeGroupId = null;
     let shuffle = false;
     let sortAsc = true;
     let searchQuery = '';
-    let queue = [];
+    let queue = new Array();
     let currentIndex = -1;
     let currentUrl = null;
     let pendingCoverTarget = null;
@@ -312,16 +317,6 @@
 
     function openDB() {
       return new Promise((resolve, reject) => {
-        const req = indexedDB.open(DB_NAME, 1);
+        const req = indexedDB.open(DB_NAME, 2);
         req.onupgradeneeded = () => {
           const d = req.result;
-          if (!d.objectStoreNames.contains('tracks')) d.createObjectStore('tracks', { keyPath: 'id' });
-          if (!d.objectStoreNames.contains('groups')) d.createObjectStore('groups', { keyPath: 'id' });
-        };
-        req.onsuccess = () => resolve(req.result);
-        req.onerror = () => reject(req.error);
-      });
-    }
-
-    function getAll(store) {
-      return new Promise((resolve) => {
