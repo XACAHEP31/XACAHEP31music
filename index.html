@@ -35,20 +35,10 @@
       align-items: center;
       flex-wrap: wrap;
     }
-    header h1 {
-      font-size: 17px;
-      margin: 0 auto 0 0;
-      letter-spacing: 0.3px;
-    }
-    .searchRow {
-      width: 100%;
-      display: flex;
-      gap: 6px;
-      margin-top: 4px;
-    }
+    header h1 { font-size: 17px; margin: 0 auto 0 0; }
+    .searchRow { width: 100%; display: flex; gap: 6px; margin-top: 4px; }
     #searchInput {
       flex: 1;
-      min-width: 140px;
       background: var(--bg);
       color: var(--text);
       border: 1px solid #2f3347;
@@ -68,7 +58,8 @@
     }
     button.primary { background: var(--accent); border-color: var(--accent); }
     main { max-width: 780px; margin: 0 auto; padding: 12px; }
-    .toolbar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+    .toolbar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+    #statusBar { font-size: 12px; color: var(--muted); margin-bottom: 8px; min-height: 16px; }
     .item {
       display: flex;
       align-items: center;
@@ -79,6 +70,7 @@
       padding: 8px;
       margin-bottom: 8px;
     }
+    .item.playing { border-color: var(--accent); }
     .cover {
       width: 46px;
       height: 46px;
@@ -99,8 +91,7 @@
       cursor: pointer;
       font-size: 14px;
     }
-    .item.playing { border-color: var(--accent); }
-    .actions { display: flex; gap: 4px; flex-wrap: wrap; }
+    .actions { display: flex; gap: 4px; }
     .fav.on { color: var(--pink); }
     nav {
       position: fixed;
@@ -143,23 +134,19 @@
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
-      color: var(--text);
     }
     #miniCloseBtn { padding: 3px 7px; font-size: 14px; line-height: 1; }
-    .seekWrap { margin-bottom: 8px; }
     #seekBar { width: 100%; accent-color: var(--accent); height: 4px; margin: 0; }
     .timeRow {
       display: flex;
       justify-content: space-between;
       font-size: 11px;
       color: var(--muted);
-      margin-top: 3px;
-      font-variant-numeric: tabular-nums;
+      margin: 3px 0 8px;
     }
-    .miniBtns { display: flex; justify-content: space-between; gap: 4px; }
+    .miniBtns { display: flex; gap: 4px; }
     .miniBtns button { flex: 1; padding: 6px 0; }
     .empty { color: var(--muted); text-align: center; padding: 30px 10px; font-size: 14px; }
-    #statusBar { font-size: 12px; color: var(--muted); margin-bottom: 8px; min-height: 16px; }
     .modalBackdrop {
       position: fixed;
       inset: 0;
@@ -189,17 +176,16 @@
       padding: 9px 10px;
       font-size: 14px;
       margin-bottom: 12px;
-      outline: none;
     }
     .modalList {
       display: flex;
       flex-direction: column;
       gap: 6px;
-      max-height: 260px;
+      max-height: 240px;
       overflow-y: auto;
       margin-bottom: 12px;
     }
-    .modalList button { text-align: left; padding: 9px 10px; }
+    .modalList button { text-align: left; }
     .modalFooter { display: flex; justify-content: flex-end; gap: 8px; }
   </style>
 </head>
@@ -209,7 +195,7 @@
     <button id="modeBtn" type="button">По списку</button>
     <button id="sortBtn" type="button">А→Я</button>
     <button id="miniToggleBtn" type="button">Мини-окно</button>
-    <button id="addMp3Btn" type="button" class="primary">+ MP3</button>
+    <button id="scanBtn" type="button" class="primary">Обновить MP3</button>
     <div class="searchRow">
       <input id="searchInput" type="search" placeholder="Поиск по названию трека..." />
       <button id="clearSearchBtn" type="button">×</button>
@@ -227,12 +213,10 @@
       <div id="miniTitle">Ничего не играет</div>
       <button id="miniCloseBtn" type="button">×</button>
     </div>
-    <div class="seekWrap">
-      <input id="seekBar" type="range" min="0" max="0" step="0.1" value="0" />
-      <div class="timeRow">
-        <span id="curTime">0:00</span>
-        <span id="durTime">0:00</span>
-      </div>
+    <input id="seekBar" type="range" min="0" max="0" step="0.1" value="0" />
+    <div class="timeRow">
+      <span id="curTime">0:00</span>
+      <span id="durTime">0:00</span>
     </div>
     <div class="miniBtns">
       <button id="prevBtn" type="button">⏮</button>
@@ -255,12 +239,13 @@
     </div>
   </div>
 
-  <input id="mp3Input" type="file" accept="audio/*,.mp3" multiple hidden />
+  <input id="fileInput" type="file" accept="audio/*,.mp3" multiple hidden />
   <input id="imgInput" type="file" accept="image/*" hidden />
   <audio id="audio"></audio>
 
   <script>
-    const DB_NAME = 'xacahep31music_v4';
+    const META_KEY = 'xacahep31music_meta_v1';
+    const GROUPS_KEY = 'xacahep31music_groups_v1';
     const POS_KEY = 'xacahep31music_mini_pos';
 
     const audio = document.getElementById('audio');
@@ -276,57 +261,66 @@
     const playPauseBtn = document.getElementById('playPauseBtn');
     const modeBtn = document.getElementById('modeBtn');
     const sortBtn = document.getElementById('sortBtn');
+    const scanBtn = document.getElementById('scanBtn');
     const searchInput = document.getElementById('searchInput');
     const clearSearchBtn = document.getElementById('clearSearchBtn');
-    const addMp3Btn = document.getElementById('addMp3Btn');
-    const mp3Input = document.getElementById('mp3Input');
+    const fileInput = document.getElementById('fileInput');
     const imgInput = document.getElementById('imgInput');
     const modal = document.getElementById('modal');
     const modalTitle = document.getElementById('modalTitle');
     const modalBody = document.getElementById('modalBody');
     const modalFooter = document.getElementById('modalFooter');
 
-    let db = null;
-    let tracks = new Array();
-    let groups = new Array();
+    let meta = {};
+    let groups = [];
+    let tracks = [];
     let tab = 'all';
     let activeGroupId = null;
     let shuffle = false;
     let sortAsc = true;
     let searchQuery = '';
-    let queue = new Array();
+    let queue = [];
     let currentIndex = -1;
-    let currentUrl = null;
-    let pendingCoverTarget = null;
+    let pendingCover = null;
     let isSeeking = false;
 
-    function setStatus(msg) {
-      statusBar.textContent = msg || '';
+    try { meta = JSON.parse(localStorage.getItem(META_KEY) || '{}'); } catch (e) {}
+    try { groups = JSON.parse(localStorage.getItem(GROUPS_KEY) || '[]'); } catch (e) {}
+
+    function saveState() {
+      try {
+        localStorage.setItem(META_KEY, JSON.stringify(meta));
+        localStorage.setItem(GROUPS_KEY, JSON.stringify(groups));
+      } catch (e) {}
     }
 
-    function openDB() {
-      return new Promise((resolve, reject) => {
-        const req = indexedDB.open(DB_NAME, 1);
-        req.onupgradeneeded = () => {
-          const d = req.result;
-          if (!d.objectStoreNames.contains('tracks')) d.createObjectStore('tracks', { keyPath: 'id' });
-          if (!d.objectStoreNames.contains('groups')) d.createObjectStore('groups', { keyPath: 'id' });
-        };
-        req.onsuccess = () => resolve(req.result);
-        req.onerror = () => reject(req.error);
-      });
+    function fmt(sec) {
+      if (!Number.isFinite(sec) || sec < 0) return '0:00';
+      const s = Math.floor(sec);
+      return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
     }
 
-    function getAll(store) {
-      if (!db) return Promise.resolve(new Array());
-      return new Promise((resolve) => {
-        const req = db.transaction(store, 'readonly').objectStore(store).getAll();
-        req.onsuccess = () => resolve(req.result || new Array());
-        req.onerror = () => resolve(new Array());
-      });
+    function fileToPlayUrl(path) {
+      if (window.Capacitor && typeof window.Capacitor.convertFileSrc === 'function') {
+        return window.Capacitor.convertFileSrc(path);
+      }
+      return 'file://' + path;
     }
 
-    function putItem(store, item) {
-      if (!db) return Promise.resolve();
-      return new Promise((resolve) => {
-        try {
+    function loadFromDevice() {
+      const bridge = window.MusicBridge;
+      if (!bridge) {
+        statusBar.textContent = 'Режим браузера: нажмите «Обновить MP3» для выбора файлов.';
+        render();
+        return;
+      }
+      if (!bridge.hasPermission()) {
+        statusBar.textContent = 'Разрешите доступ к аудио — MP3 появятся сами.';
+        bridge.requestPermission();
+        render();
+        return;
+      }
+      let found = [];
+      try { found = JSON.parse(bridge.scanMp3() || '[]'); } catch (e) {}
+      tracks = found.filter(function (f) {
+        return !(meta[f.id] && meta[f.id].hidden);
